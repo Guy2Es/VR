@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Vision S7</title>
 <style>
 html,body{margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif}
@@ -41,7 +43,13 @@ addEventListener('deviceorientation',ev=>{
  yaw=Math.atan2(x,y)/rad; pitch=Math.asin(Math.max(-1,Math.min(1,z)))/rad;
  gyro=true; if(yaw0===null)yaw0=yaw;
 });
+const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
+if(ios)panels.splice(panels.findIndex(p=>p.id==='photo'),1);
 $('go').onclick=async()=>{
+ if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){
+  try{if(await DeviceOrientationEvent.requestPermission()!=='granted'){$('err').textContent='Autorise le mouvement pour le suivi de la tête.';return}}
+  catch(x){$('err').textContent='Suivi de la tête indisponible : '+x.name;return}
+ }
  try{
   video.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
   video.muted=true; video.playsInline=true; await video.play();
