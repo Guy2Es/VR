@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Vision S7</title>
+<style>
+html,body{margin:0;background:#000;color:#fff;font-family:system-ui,sans-serif}
+#menu{padding:16px;max-width:480px;margin:auto}
+button{font-size:20px;padding:12px 24px}
+input{width:100%}
+canvas{display:none;position:fixed;inset:0;width:100vw;height:100vh}
+</style></head><body>
+<div id="menu">
+<h2>Vision S7</h2>
+<p>Écart entre les deux images <input id="sep" type="range" min="-80" max="80" value="0"></p>
+<p>Taille des fenêtres <input id="size" type="range" min="60" max="140" value="100"></p>
+<p><button id="go">Démarrer</button></p>
+<p>Fixe un bouton pour cliquer. Regarde tes pieds pour recentrer. Reste assis.</p>
+<p id="err"></p>
+</div>
+<canvas id="c"></canvas>
+<script>
+const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
+const eye=document.createElement('canvas'), e=eye.getContext('2d');
+const rad=Math.PI/180;
+let yaw=0,pitch=0,yaw0=null,gyro=false,hover=null,since=0,down=0,timerEnd=0,flash=0,shot=false,sep=0,size=1;
+const panels=[
+ {id:'clock',y:0,p:10,w:260,h:130},
+ {id:'timer',y:-32,p:-4,w:200,h:110,btn:true},
+ {id:'photo',y:32,p:-4,w:200,h:110,btn:true},
+ {id:'center',y:0,p:-22,w:200,h:80,btn:true}
+];
+addEventListener('deviceorientation',ev=>{
+ if(ev.alpha===null)return;
+ const a=ev.alpha*rad,b=ev.beta*rad,c=ev.gamma*rad;
+ const x=-(Math.cos(a)*Math.sin(c)+Math.cos(c)*Math.sin(a)*Math.sin(b));
+ const y=-(Math.sin(a)*Math.sin(c)-Math.cos(a)*Math.cos(c)*Math.sin(b));
+ const z=-(Math.cos(b)*Math.cos(c));
+ yaw=Math.atan2(x,y)/rad; pitch=Math.asin(Math.max(-1,Math.min(1,z)))/rad;
+ gyro=true; if(yaw0===null)yaw0=yaw;
+});
+$('go').onclick=async()=>{
+ try{
+  video.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+  video.muted=true; video.playsInline=true; await video.play();
+ }catch(x){$('err').textContent='Caméra refusée ou indisponible : '+x.name+' (la page doit être en https)';return}
+ sep=+$('sep').value; size=$('size').value/100;
+ try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch(x){}
+ const wake=()=>navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});
+ wake(); document.addEventListener('visibilitychange',wake);
+ $('menu').style.display='none'; cv.style.display='block';
+ requestAnimationFrame(draw);
+};
+function text(s,x,y,px){e.font=px+'px system-ui';e.fillText(s,x,y)}
+function box(x,y,w,h){const r=20;e.beginPath();e.moveTo(x+r,y);e.arcTo(x+w,y,x+w,y+h,r);e.arcTo(x+w,y+h,x,y+h,r);e.arcTo(x,y+h,x,y,r);e.arcTo(x,y,x+w,y,r);e.closePath()}
+function label(id){
+ if(id==='timer'){const s=Math.ceil((timerEnd-Date.now())/1000);return timerEnd?(s>0?s+' s':'Terminé !'):'Minuteur 1 min'}
+ if(id==='photo')return Date.now()<flash?'Enregistrée':'Photo';
+ return 'Recentrer';
+}
+function act(id){
+ if(id==='timer')timerEnd=timerEnd?0:Date.now()+60000;
+ if(id==='photo')shot=true;
+ if(id==='center')yaw0=yaw;
+}
+function draw(t){
+ const W=cv.width=innerWidth*devicePixelRatio|0, H=cv.height=innerHeight*devicePixelRatio|0;
+ const w=eye.width=W/2|0, h=eye.height=H;
+ const s=Math.max(w/video.videoWidth,h/video.videoHeight), vw=video.videoWidth*s, vh=video.videoHeight*s;
+ e.drawImage(video,(w-vw)/2,(h-vh)/2,vw,vh);
+ if(shot){shot=false;flash=Date.now()+1500;const a=document.createElement('a');a.download='vision-'+Date.now()+'.jpg';a.href=eye.toDataURL('image/jpeg');a.click()}
+ const ppd=w/75, k=w/640*size;
+ let hit=null;
+ e.textAlign='center';e.textBaseline='middle';
+ for(const p of panels){
+  const dy=gyro?((p.y+(yaw0||0)-yaw+540)%360)-180:p.y, dp=gyro?p.p-pitch:p.p;
+  const x=w/2+dy*ppd, y=h/2-dp*ppd, pw=p.w*k, ph=p.h*k;
+  const on=p.btn&&Math.abs(x-w/2)<pw/2&&Math.abs(y-h/2)<ph/2;
+  if(on)hit=p;
+  e.fillStyle=on?'rgba(255,255,255,.75)':'rgba(30,30,40,.6)';box(x-pw/2,y-ph/2,pw,ph);e.fill();
+  e.fillStyle=on?'#000':'#fff';
+  if(p.id==='clock'){const d=new Date();text(d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),x,y-14*k,52*k);text(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}),x,y+36*k,20*k)}
+  else text(label(p.id),x,y,24*k);
+ }
+ if(hit!==hover){hover=hit;since=t}
+ e.strokeStyle='#fff';e.lineWidth=4*k;
+ e.beginPath();e.arc(w/2,h/2,7*k,0,7);e.stroke();
+ if(hover&&since!==Infinity){const f=(t-since)/1200;e.beginPath();e.arc(w/2,h/2,18*k,-Math.PI/2,-Math.PI/2+Math.min(f,1)*2*Math.PI);e.stroke();if(f>=1){act(hover.id);since=Infinity}}
+ if(gyro&&pitch<-60){if(!down)down=t;else if(t-down>1200){yaw0=yaw;down=0}}else down=0;
+ g.fillStyle='#000';g.fillRect(0,0,W,H);
+ for(const i of [0,1]){g.save();g.beginPath();g.rect(i*w,0,w,h);g.clip();g.drawImage(eye,i*w+(i?sep:-sep),0);g.restore()}
+ requestAnimationFrame(draw);
+}
+</script></body></html>
