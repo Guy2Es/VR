@@ -13,7 +13,7 @@ canvas{display:none;position:fixed;inset:0;width:100vw;height:100vh}
 <h2>Vision S7</h2>
 <p>Écart entre les deux images <input id="sep" type="range" min="-80" max="80" value="0"></p>
 <p>Taille des fenêtres <input id="size" type="range" min="60" max="140" value="100"></p>
-<p>Zoom caméra <input id="zoom" type="range" min="70" max="200" value="100"></p>
+<p>Zoom caméra <input id="zoom" type="range" min="100" max="200" value="140"></p>
 <p><button id="go">Démarrer</button></p>
 <p>Fixe un bouton pour cliquer. Regarde tes pieds pour recentrer. Reste assis.</p>
 <p id="err"></p>
@@ -28,7 +28,9 @@ const panels=[
  {id:'clock',y:0,p:10,w:260,h:130},
  {id:'timer',y:-32,p:-4,w:200,h:110,btn:true},
  {id:'photo',y:32,p:-4,w:200,h:110,btn:true},
- {id:'center',y:0,p:-22,w:200,h:80,btn:true}
+ {id:'center',y:0,p:-19,w:160,h:70,btn:true},
+ {id:'less',y:-18,p:-19,w:130,h:70,btn:true},
+ {id:'more',y:18,p:-19,w:130,h:70,btn:true}
 ];
 addEventListener('deviceorientation',ev=>{
  if(ev.alpha===null)return;
@@ -58,18 +60,23 @@ function box(x,y,w,h){const r=20;e.beginPath();e.moveTo(x+r,y);e.arcTo(x+w,y,x+w
 function label(id){
  if(id==='timer'){const s=Math.ceil((timerEnd-Date.now())/1000);return timerEnd?(s>0?s+' s':'Terminé !'):'Minuteur 1 min'}
  if(id==='photo')return Date.now()<flash?'Enregistrée':'Photo';
+ if(id==='less')return 'Zoom −';
+ if(id==='more')return 'Zoom +';
  return 'Recentrer';
 }
 function act(id){
  if(id==='timer')timerEnd=timerEnd?0:Date.now()+60000;
  if(id==='photo')shot=true;
  if(id==='center')yaw0=yaw;
+ if(id==='less')zoom=Math.max(1,zoom-.2);
+ if(id==='more')zoom=Math.min(2,zoom+.2);
 }
 function draw(t){
  const q=Math.min(devicePixelRatio,1600/innerWidth), W=innerWidth*q|0, H=innerHeight*q|0, w=W/2|0, h=H;
  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;eye.width=w;eye.height=h}
  const vw=w*zoom, vh=vw*video.videoHeight/video.videoWidth;
  e.fillStyle='#000';e.fillRect(0,0,w,h);
+ if(H>W){g.fillStyle='#000';g.fillRect(0,0,W,H);g.fillStyle='#fff';g.font=W/18+'px system-ui';g.textAlign='center';g.fillText('Tourne le téléphone à l\u2019horizontale',W/2,H/2);requestAnimationFrame(draw);return}
  e.drawImage(video,(w-vw)/2,(h-vh)/2,vw,vh);
  if(shot){shot=false;flash=Date.now()+1500;const a=document.createElement('a');a.download='vision-'+Date.now()+'.jpg';a.href=eye.toDataURL('image/jpeg');a.click()}
  const ppd=vw/65, k=w/640*size;
