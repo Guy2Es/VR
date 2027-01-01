@@ -13,7 +13,7 @@ canvas{display:none;position:fixed;inset:0;width:100vw;height:100vh}
 </style></head><body>
 <div id="menu">
 <h2>Vision S7</h2>
-<p>Écart entre les deux images <input id="sep" type="range" min="-80" max="80" value="0"></p>
+<p>Rapprochement des deux images <input id="sep" type="range" min="-80" max="160" value="0"></p>
 <p>Taille des fenêtres <input id="size" type="range" min="60" max="140" value="100"></p>
 <p>Zoom caméra <input id="zoom" type="range" min="100" max="200" value="140"></p>
 <p><button id="go">Démarrer</button></p>
@@ -32,7 +32,9 @@ const panels=[
  {id:'photo',y:32,p:-4,w:200,h:110,btn:true},
  {id:'center',y:0,p:-19,w:160,h:70,btn:true},
  {id:'less',y:-18,p:-19,w:130,h:70,btn:true},
- {id:'more',y:18,p:-19,w:130,h:70,btn:true}
+ {id:'more',y:18,p:-19,w:130,h:70,btn:true},
+ {id:'closer',y:-11,p:-30,w:160,h:70,btn:true},
+ {id:'apart',y:11,p:-30,w:160,h:70,btn:true}
 ];
 addEventListener('deviceorientation',ev=>{
  if(ev.alpha===null)return;
@@ -44,6 +46,8 @@ addEventListener('deviceorientation',ev=>{
  gyro=true; if(yaw0===null)yaw0=yaw;
 });
 const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);
+$('sep').value=ios?40:0;
+try{const v=localStorage.getItem('sep');if(v!==null)$('sep').value=v}catch(x){}
 if(ios)panels.splice(panels.findIndex(p=>p.id==='photo'),1);
 $('go').onclick=async()=>{
  if(window.DeviceOrientationEvent&&DeviceOrientationEvent.requestPermission){try{await DeviceOrientationEvent.requestPermission()}catch(x){}}
@@ -51,7 +55,7 @@ $('go').onclick=async()=>{
   video.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
   video.muted=true; video.playsInline=true; await video.play();
  }catch(x){$('err').textContent='Caméra refusée ou indisponible : '+x.name+' (la page doit être en https)';return}
- sep=+$('sep').value; size=$('size').value/100; zoom=$('zoom').value/100;
+ sep=+$('sep').value; try{localStorage.setItem('sep',sep)}catch(x){} size=$('size').value/100; zoom=$('zoom').value/100;
  if(video.requestVideoFrameCallback){const count=()=>{frames++;video.requestVideoFrameCallback(count)};video.requestVideoFrameCallback(count)}
  setInterval(()=>{fps=frames;frames=0},1000);
  try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch(x){}
@@ -67,12 +71,15 @@ function label(id){
  if(id==='photo')return Date.now()<flash?'Enregistrée':'Photo';
  if(id==='less')return 'Zoom −';
  if(id==='more')return 'Zoom +';
+ if(id==='closer')return 'Rapprocher';
+ if(id==='apart')return 'Écarter';
  return 'Recentrer';
 }
 function act(id){
  if(id==='timer')timerEnd=timerEnd?0:Date.now()+60000;
  if(id==='photo')shot=true;
  if(id==='center')yaw0=yaw;
+ if(id==='closer'||id==='apart'){sep=Math.max(-80,Math.min(160,sep+(id==='closer'?10:-10)));try{localStorage.setItem('sep',sep)}catch(x){}}
  if(id==='less')zoom=Math.max(1,zoom-.2);
  if(id==='more')zoom=Math.min(2,zoom+.2);
 }
