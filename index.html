@@ -13,6 +13,7 @@ canvas{display:none;position:fixed;inset:0;width:100vw;height:100vh}
 <h2>Vision S7</h2>
 <p>Écart entre les deux images <input id="sep" type="range" min="-80" max="80" value="0"></p>
 <p>Taille des fenêtres <input id="size" type="range" min="60" max="140" value="100"></p>
+<p>Zoom caméra <input id="zoom" type="range" min="70" max="200" value="100"></p>
 <p><button id="go">Démarrer</button></p>
 <p>Fixe un bouton pour cliquer. Regarde tes pieds pour recentrer. Reste assis.</p>
 <p id="err"></p>
@@ -22,7 +23,7 @@ canvas{display:none;position:fixed;inset:0;width:100vw;height:100vh}
 const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d'), video=document.createElement('video');
 const eye=document.createElement('canvas'), e=eye.getContext('2d');
 const rad=Math.PI/180;
-let yaw=0,pitch=0,yaw0=null,gyro=false,hover=null,since=0,down=0,timerEnd=0,flash=0,shot=false,sep=0,size=1;
+let yaw=0,pitch=0,yaw0=null,gyro=false,hover=null,since=0,down=0,timerEnd=0,flash=0,shot=false,sep=0,size=1,zoom=1,frames=0,fps=0;
 const panels=[
  {id:'clock',y:0,p:10,w:260,h:130},
  {id:'timer',y:-32,p:-4,w:200,h:110,btn:true},
@@ -40,10 +41,12 @@ addEventListener('deviceorientation',ev=>{
 });
 $('go').onclick=async()=>{
  try{
-  video.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}}});
+  video.srcObject=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720},frameRate:{ideal:60}}});
   video.muted=true; video.playsInline=true; await video.play();
  }catch(x){$('err').textContent='Caméra refusée ou indisponible : '+x.name+' (la page doit être en https)';return}
- sep=+$('sep').value; size=$('size').value/100;
+ sep=+$('sep').value; size=$('size').value/100; zoom=$('zoom').value/100;
+ if(video.requestVideoFrameCallback){const count=()=>{frames++;video.requestVideoFrameCallback(count)};video.requestVideoFrameCallback(count)}
+ setInterval(()=>{fps=frames;frames=0},1000);
  try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch(x){}
  const wake=()=>navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{});
  wake(); document.addEventListener('visibilitychange',wake);
@@ -63,12 +66,13 @@ function act(id){
  if(id==='center')yaw0=yaw;
 }
 function draw(t){
- const W=cv.width=innerWidth*devicePixelRatio|0, H=cv.height=innerHeight*devicePixelRatio|0;
- const w=eye.width=W/2|0, h=eye.height=H;
- const s=Math.max(w/video.videoWidth,h/video.videoHeight), vw=video.videoWidth*s, vh=video.videoHeight*s;
+ const q=Math.min(devicePixelRatio,1600/innerWidth), W=innerWidth*q|0, H=innerHeight*q|0, w=W/2|0, h=H;
+ if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;eye.width=w;eye.height=h}
+ const vw=w*zoom, vh=vw*video.videoHeight/video.videoWidth;
+ e.fillStyle='#000';e.fillRect(0,0,w,h);
  e.drawImage(video,(w-vw)/2,(h-vh)/2,vw,vh);
  if(shot){shot=false;flash=Date.now()+1500;const a=document.createElement('a');a.download='vision-'+Date.now()+'.jpg';a.href=eye.toDataURL('image/jpeg');a.click()}
- const ppd=w/75, k=w/640*size;
+ const ppd=vw/65, k=w/640*size;
  let hit=null;
  e.textAlign='center';e.textBaseline='middle';
  for(const p of panels){
@@ -78,7 +82,7 @@ function draw(t){
   if(on)hit=p;
   e.fillStyle=on?'rgba(255,255,255,.75)':'rgba(30,30,40,.6)';box(x-pw/2,y-ph/2,pw,ph);e.fill();
   e.fillStyle=on?'#000':'#fff';
-  if(p.id==='clock'){const d=new Date();text(d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),x,y-14*k,52*k);text(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}),x,y+36*k,20*k)}
+  if(p.id==='clock'){const d=new Date();text(d.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}),x,y-14*k,52*k);text(d.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}),x,y+26*k,20*k);if(fps)text('caméra '+fps+' i/s',x,y+50*k,14*k)}
   else text(label(p.id),x,y,24*k);
  }
  if(hit!==hover){hover=hit;since=t}
